@@ -70,12 +70,12 @@
     Object.assign(elem.style, styles);
   }
 
-  // ─── Layout ───────────────────────────────────────────────────────────────
-  var btn, chatWindow, messagesEl, inputRow, inputEl, sendBtn;
-
   function isMobile() {
     return window.innerWidth < 480;
   }
+
+  // ─── Layout ───────────────────────────────────────────────────────────────
+  var btn, chatWindow, dragHandle, messagesEl, inputRow, inputEl, sendBtn;
 
   function init() {
     var color = config.widgetColor || '#1D9E75';
@@ -108,19 +108,14 @@
     btn.addEventListener('mouseenter', function () { css(btn, { transform: 'scale(1.08)', boxShadow: '0 6px 22px rgba(0,0,0,0.22)' }); });
     btn.addEventListener('mouseleave', function () { css(btn, { transform: 'scale(1)', boxShadow: '0 4px 16px rgba(0,0,0,0.18)' }); });
 
-    // Chat window
+    // Chat window — base styles only, geometry set in open functions
     chatWindow = el('div', {
       style: {
         position: 'fixed',
-        bottom: '90px',
-        right: '24px',
-        width: '360px',
-        height: '520px',
-        borderRadius: '12px',
-        backgroundColor: '#fff',
-        boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
         display: 'none',
         flexDirection: 'column',
+        backgroundColor: '#fff',
+        boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
         zIndex: '2147483639',
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         fontSize: '14px',
@@ -128,6 +123,26 @@
         border: '1px solid rgba(0,0,0,0.08)',
       },
     });
+
+    // Drag handle — visible only in mobile bottom sheet
+    dragHandle = el('div', {
+      style: {
+        display: 'none',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '10px 0 4px',
+        flexShrink: '0',
+      },
+    });
+    var handleBar = el('div', {
+      style: {
+        width: '40px',
+        height: '4px',
+        borderRadius: '2px',
+        backgroundColor: '#ccc',
+      },
+    });
+    dragHandle.appendChild(handleBar);
 
     // Header
     var header = el('div', {
@@ -195,6 +210,7 @@
       },
     });
 
+    chatWindow.appendChild(dragHandle);
     chatWindow.appendChild(header);
     chatWindow.appendChild(messagesEl);
 
@@ -255,8 +271,6 @@
     document.body.appendChild(btn);
     document.body.appendChild(chatWindow);
 
-    window.addEventListener('resize', applyMobileStyles);
-
     // Show welcome
     if (config.widgetMode === 'flow') {
       renderFlowNode('start');
@@ -265,38 +279,83 @@
     }
   }
 
-  // ─── Responsive ───────────────────────────────────────────────────────────
-  function applyMobileStyles() {
-    if (!chatWindow) return;
-    if (isMobile()) {
-      css(chatWindow, {
-        width: '100vw',
-        height: '100vh',
-        bottom: '0',
-        right: '0',
-        borderRadius: '0',
+  // ─── Open / close helpers ─────────────────────────────────────────────────
+
+  function openDesktop() {
+    css(dragHandle, { display: 'none' });
+    css(chatWindow, {
+      display: 'flex',
+      width: '360px',
+      height: '520px',
+      bottom: '90px',
+      right: '24px',
+      left: 'auto',
+      top: 'auto',
+      borderRadius: '12px',
+      transform: '',
+      transition: '',
+      boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
+      border: '1px solid rgba(0,0,0,0.08)',
+    });
+  }
+
+  function openMobile() {
+    css(btn, { display: 'none' });
+    css(dragHandle, { display: 'flex' });
+    // Set geometry with no transition so the start position is instant
+    css(chatWindow, {
+      display: 'flex',
+      width: '100%',
+      height: '70vh',
+      bottom: '0',
+      right: '0',
+      left: '0',
+      top: 'auto',
+      borderRadius: '16px 16px 0 0',
+      boxShadow: '0 -4px 24px rgba(0,0,0,0.18)',
+      border: 'none',
+      transform: 'translateY(100%)',
+      transition: 'none',
+    });
+    // Slide up: double RAF ensures the browser paints the off-screen position first
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        css(chatWindow, {
+          transition: 'transform 0.3s ease',
+          transform: 'translateY(0)',
+        });
       });
-    } else {
-      css(chatWindow, {
-        width: '360px',
-        height: '520px',
-        bottom: '90px',
-        right: '24px',
-        borderRadius: '12px',
-      });
-    }
+    });
+  }
+
+  function closeMobile() {
+    css(chatWindow, {
+      transition: 'transform 0.3s ease',
+      transform: 'translateY(100%)',
+    });
+    setTimeout(function () {
+      css(chatWindow, { display: 'none', transform: '', transition: '' });
+      css(btn, { display: 'flex' });
+    }, 310);
   }
 
   // ─── Toggle ───────────────────────────────────────────────────────────────
   function toggleChat() {
     isOpen = !isOpen;
     if (isOpen) {
-      css(chatWindow, { display: 'flex' });
-      applyMobileStyles();
+      if (isMobile()) {
+        openMobile();
+      } else {
+        openDesktop();
+      }
       scrollToBottom();
-      if (inputEl) setTimeout(function () { inputEl.focus(); }, 100);
+      if (inputEl) setTimeout(function () { inputEl.focus(); }, 350);
     } else {
-      css(chatWindow, { display: 'none' });
+      if (isMobile()) {
+        closeMobile();
+      } else {
+        css(chatWindow, { display: 'none' });
+      }
     }
   }
 
@@ -367,7 +426,6 @@
     messagesEl.appendChild(typing);
     scrollToBottom();
 
-    // Inject keyframe once
     if (!document.getElementById('cw-style')) {
       var style = document.createElement('style');
       style.id = 'cw-style';
@@ -390,12 +448,10 @@
 
     addBotMessage(node.message);
 
-    // Action buttons
     if (node.action) {
       setTimeout(function () { renderAction(node.action); }, 300);
     }
 
-    // Option buttons
     if (node.options && node.options.length > 0) {
       setTimeout(function () { renderOptions(node.options); }, 300);
     }
@@ -430,7 +486,6 @@
           fontFamily: 'inherit',
         },
         onClick: function () {
-          // Disable all option buttons in this container
           container.querySelectorAll('button').forEach(function (b) {
             b.disabled = true;
             css(b, { opacity: '0.5', cursor: 'default' });
@@ -544,7 +599,6 @@
           addBotMessage(data.reply);
           history.push({ role: 'user', content: text });
           history.push({ role: 'assistant', content: data.reply });
-          // Keep history at most last 20 messages
           if (history.length > 20) history = history.slice(history.length - 20);
         }
       })
